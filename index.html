@@ -241,6 +241,7 @@ table.map td:first-child{color:var(--muted);font-size:.84rem;max-width:260px}
 
 <!-- 3. AUTOEVALUATION -->
 <section class="panel" id="tab-auto" hidden>
+  <div id="autoExcel"></div>
   <div class="grid2">
     <div class="card">
       <h3>Réponses Google Forms</h3>
@@ -565,6 +566,7 @@ function parseGeneral(grid, fileName, sheetName){
     const beh = {};
     for (const b of behs){ beh[b.id] = { e: b.colE>=0 ? toLevel(row[b.colE]) : null, t: b.colT>=0 ? toLevel(row[b.colT]) : null }; if (beh[b.id].e || beh[b.id].t) any = true; }
     if (!nom && !prenom && !any) continue;
+    if (/^(moyenne|total)\b/.test(keyOf(nom + " " + prenom))) continue; // ligne de moyenne de classe, pas un élève
     const num = row[0] != null && typeof row[0] !== "object" ? String(row[0]) : String(students.length + 1);
     let key = (nom || prenom) ? keyOf(prenom) + "|" + keyOf(nom) : "eleve-" + keyOf(num);
     while (used.has(key)) key += "+"; used.add(key);
@@ -685,7 +687,26 @@ function shrinkImage(url, maxW){
 }
 
 /* ---------- rendu : autoévaluation ---------- */
+function renderAutoExcel(){
+  const box = $("#autoExcel"); if (!box) return;
+  if (!D || !D.behs.length){ box.innerHTML = ""; return; }
+  const withCol = D.behs.filter(b => b.colE >= 0);
+  if (!withCol.length){ box.innerHTML = `<div class="notice info" style="margin-bottom:16px"><b>Pas de colonne « Elève » dans l'Excel.</b><span>Importez les réponses Google Forms ou lancez le mode élève ci-dessous.</span></div>`; return; }
+  const total = D.students.length * withCol.length;
+  let found = 0; const none = [], part = [];
+  D.students.forEach(s => { const n = withCol.filter(b => s.beh[b.id].e).length; found += n; if (!n) none.push(s.display); else if (n < withCol.length) part.push(s.display); });
+  if (!found){ box.innerHTML = `<div class="notice warn" style="margin-bottom:16px"><b>Les colonnes « Elève » de l'Excel sont vides.</b><span>Importez les réponses Google Forms ou lancez le mode élève ci-dessous.</span></div>`; return; }
+  const full = D.students.length - none.length - part.length;
+  const list = (t, a) => a.length ? `<li>${t} : ${a.map(esc).join(", ")}</li>` : "";
+  const ok = !none.length && !part.length;
+  box.innerHTML = `<div class="notice ${ok ? "info" : "warn"}" style="margin-bottom:16px">
+    <b>✔ Données d'autoévaluation trouvées dans l'Excel du début (colonnes « Elève »).</b>
+    <span>${full} élève${full>1?"s":""} sur ${D.students.length} ${full>1?"ont":"a"} toutes ${full>1?"leurs":"ses"} réponses (${found} réponses sur ${total}). Elles seront reprises telles quelles dans les bulletins : <b>rien d'autre à faire à cette étape</b>. Forms et le mode élève restent possibles pour compléter ou remplacer.</span>
+    ${none.length || part.length ? `<ul>${list("Aucune réponse dans l'Excel", none)}${list("Réponses incomplètes", part)}</ul>` : ""}
+  </div>`;
+}
 function renderAuto(){
+  renderAutoExcel();
   const v = $("#autoView");
   if (!D){ v.innerHTML = `<p class="muted small">Déposez d'abord un cahier de notes : la liste des élèves et des phrases vient de la feuille Général.</p>`; return; }
   if (!D.behs.length){ v.innerHTML = `<p class="muted small">Ce cahier ne contient pas de colonnes de comportement.</p>`; return; }
